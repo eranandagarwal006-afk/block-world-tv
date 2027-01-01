@@ -2,8 +2,15 @@
 
 Turn a laptop browser game into a living-room console: the laptop/TV shows the game, a phone becomes the controller, phone tilt or webcam head movement looks around, and keyboard still works at the same time.
 
-![TV mode](docs/screenshots/tv.png)
-![Phone controller](docs/screenshots/controller.png)
+![Demo gameplay on TV](docs/screenshots/tv.png)
+
+![Short demo clip](docs/screenshots/gameplay.gif)
+
+| Phone controller | Head-look | Gift a world |
+|---|---|---|
+| ![Phone controller](docs/screenshots/controller.png) | ![Head-look diagram](docs/screenshots/head-look.png) | ![Gift a world](docs/screenshots/gift-a-world.png) |
+
+[Watch the short MP4 clip](docs/screenshots/gameplay.mp4) · Screenshots use a synthetic demo world only — no people or personal world data.
 
 ## Features
 - Phone controller: joystick walk, Jump / Break / Place buttons, drag-look fallback

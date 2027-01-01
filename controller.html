@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Block World TV — Phone Controller</title>
+<style>
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body{margin:0;background:#14202e;color:#fff;font-family:system-ui;overflow:hidden;height:100dvh;touch-action:none}
+h1{font-size:18px;text-align:center;margin:8px 0 2px}
+#msg{text-align:center;font-size:13px;opacity:.85;min-height:18px;padding:0 10px}
+#tiltBtn{display:block;margin:6px auto;padding:10px 18px;font-size:16px;font-weight:700;border:0;border-radius:12px;background:#ffcf3f;color:#111}
+#pad{position:absolute;left:18px;bottom:26px;width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35)}
+#stick{position:absolute;left:50%;top:50%;width:62px;height:62px;border-radius:50%;background:#ffcf3f;transform:translate(-50%,-50%)}
+#look{position:absolute;right:14px;top:118px;width:44vw;max-width:230px;height:34dvh;border-radius:16px;background:rgba(255,255,255,.08);border:2px dashed rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;text-align:center;font-size:14px;padding:8px}
+.btns{position:absolute;right:16px;bottom:22px;display:grid;grid-template-columns:76px 76px;gap:12px}
+button.act{height:76px;border-radius:50%;border:0;color:#fff;font-size:15px;font-weight:800}
+#jump{background:#2f7cbd}#break{background:#b5503c}#place{background:#3e8e3a}#centre{background:#555}
+button.act.on{filter:brightness(1.5);transform:scale(.94)}
+</style></head>
+<body>
+<h1>🎮 Block World Controller</h1>
+<div id="msg">Left thumb walks. Drag the dashed box to look. Or enable tilt.</div>
+<button id="tiltBtn">📱 Enable tilt-to-look</button>
+<div id="look">👀 Drag here<br>to look around</div>
+<div id="pad"><div id="stick"></div></div>
+<div class="btns">
+  <button class="act" id="centre">◎<br>Centre</button>
+  <button class="act" id="jump">⬆<br>Jump</button>
+  <button class="act" id="break">⛏<br>Break</button>
+  <button class="act" id="place">＋<br>Place</button>
+</div>
+<script>
+"use strict";
+var state={joy:{x:0,y:0},buttons:{jump:false,break:false,place:false},look:{yaw:0,pitch:0}};
+var tilt={on:false,gamma0:null,beta0:null,yaw:0,pitch:0};
+var dragLook={yaw:0,pitch:0,until:0};
+var msg=document.getElementById("msg");
+
+// --- Joystick ---
+var pad=document.getElementById("pad"),stick=document.getElementById("stick"),padId=null;
+function padMove(e){
+  var r=pad.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+  var dx=(e.clientX-cx)/(r.width/2),dy=(e.clientY-cy)/(r.height/2);
+  var m=Math.hypot(dx,dy); if(m>1){dx/=m;dy/=m;}
+  state.joy.x=dx;state.joy.y=dy;
+  stick.style.transform="translate(calc(-50% + "+(dx*42)+"px),calc(-50% + "+(dy*42)+"px))";
+}
+pad.addEventListener("pointerdown",function(e){padId=e.pointerId;pad.setPointerCapture(padId);padMove(e);});
+pad.addEventListener("pointermove",function(e){if(e.pointerId===padId)padMove(e);});
+function padEnd(e){if(e.pointerId!==padId)return;padId=null;state.joy.x=0;state.joy.y=0;
+  stick.style.transform="translate(-50%,-50%)";}
+pad.addEventListener("pointerup",padEnd);pad.addEventListener("pointercancel",padEnd);
+
+// --- Buttons ---
+["jump","break","place"].forEach(function(name){
+  var el=document.getElementById(name);
+  el.addEventListener("pointerdown",function(e){e.preventDefault();state.buttons[name]=true;el.classList.add("on");if(navigator.vibrate)navigator.vibrate(12);});
+  ["pointerup","pointercancel","pointerleave"].forEach(function(ev){
+    el.addEventListener(ev,function(){state.buttons[name]=false;el.classList.remove("on");});});
+});
+document.getElementById("centre").addEventListener("click",function(){
+  tilt.gamma0=null;tilt.beta0=null;msg.textContent="◎ Re-centred. Hold phone comfortably — that is now straight ahead.";
+});
+
+// --- Drag to look (always works, even without tilt permission) ---
+var lookEl=document.getElementById("look"),lookId=null,lx=0,ly=0;
+lookEl.addEventListener("pointerdown",function(e){lookId=e.pointerId;lx=e.clientX;ly=e.clientY;lookEl.setPointerCapture(lookId);});
+lookEl.addEventListener("pointermove",function(e){
+  if(e.pointerId!==lookId)return;
+  dragLook.yaw=Math.max(-1,Math.min(1,(e.clientX-lx)/28));
+  dragLook.pitch=Math.max(-1,Math.min(1,(e.clientY-ly)/28));
+  dragLook.until=Date.now()+120;lx=e.clientX;ly=e.clientY;
+});
+["pointerup","pointercancel"].forEach(function(ev){
+  lookEl.addEventListener(ev,function(){lookId=null;dragLook.yaw=0;dragLook.pitch=0;});});
+
+// --- Tilt to look (DeviceOrientation; iOS needs permission + HTTPS) ---
+function onOrient(e){
+  if(e.gamma===null||e.beta===null)return;
+  if(tilt.gamma0===null){tilt.gamma0=e.gamma;tilt.beta0=e.beta;}
+  var dg=e.gamma-tilt.gamma0, db=e.beta-tilt.beta0, dead=6, full=32;
+  function rate(d){var a=Math.abs(d);if(a<dead)return 0;
+    return Math.sign(d)*Math.min(1,(a-dead)/(full-dead));}
+  tilt.yaw=rate(dg);        // tilt phone right -> look right
+  tilt.pitch=rate(db);      // tilt top away -> look down
+}
+document.getElementById("tiltBtn").addEventListener("click",function(){
+  function start(){
+    window.addEventListener("deviceorientation",onOrient);
+    tilt.on=true;tilt.gamma0=null;tilt.beta0=null;
+    msg.textContent="📱 Tilt ON: tilt phone left/right to look, forward/back for up/down. ◎ re-centres.";
+    document.getElementById("tiltBtn").style.display="none";
+  }
+  if(typeof DeviceOrientationEvent!=="undefined" &&
+     typeof DeviceOrientationEvent.requestPermission==="function"){
+    DeviceOrientationEvent.requestPermission().then(function(res){
+      if(res==="granted")start();
+      else msg.textContent="Tilt permission denied. Drag-look still works. (iPhone tilt needs the HTTPS link — see README.)";
+    }).catch(function(){
+      msg.textContent="Tilt blocked here (iPhone needs HTTPS for tilt). Drag-look still works — see README for HTTPS setup.";
+    });
+  }else if(typeof DeviceOrientationEvent!=="undefined"){
+    start();
+    setTimeout(function(){
+      if(tilt.gamma0===null)
+        msg.textContent="No tilt data received (browser needs HTTPS for sensors). Drag-look still works — see README.";
+    },2500);
+  }else{
+    msg.textContent="This browser has no tilt sensor API. Drag-look still works.";
+  }
+});
+
+// Wake lock + safe release
+var wake=null;function keepAwake(){if(navigator.wakeLock)navigator.wakeLock.request("screen").then(function(w){wake=w}).catch(function(){});}
+document.addEventListener("pointerdown",keepAwake,{once:true});
+document.addEventListener("visibilitychange",function(){if(document.hidden){state.joy={x:0,y:0};state.buttons={jump:false,break:false,place:false};tilt.yaw=0;tilt.pitch=0;}else keepAwake();});
+window.addEventListener("pagehide",function(){navigator.sendBeacon&&navigator.sendBeacon("/input",JSON.stringify({joy:{x:0,y:0},buttons:{},look:{yaw:0,pitch:0}}));});
+// --- Send state to TV server ---
+setInterval(function(){
+  var now=Date.now();
+  state.look.yaw=(now<dragLook.until)?dragLook.yaw:tilt.yaw;
+  state.look.pitch=(now<dragLook.until)?dragLook.pitch:tilt.pitch;
+  fetch("/input",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(state)}).catch(function(){});
+},80);
+</script>
+</body></html>
